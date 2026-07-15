@@ -18,10 +18,11 @@
     <div v-if="loading" class="loading">
       <p>📍 데이터를 불러오는 중입니다...</p>
     </div>
+    
     <div v-else-if="currentData.length > 0" class="info-section">
       <p class="info-text">총 {{ currentData.length }}개의 정보</p>
       <ul class="data-list">
-        <li v-for="(item, index) in currentData" :key="index" class="data-item">
+        <li v-for="(item, index) in currentData" :key="index" class="data-item" @click="selectLocation(item)">
           <strong class="title">{{ item.title }}</strong>
           <p class="address">📍 {{ item.addr1 }}</p>
           <p v-if="item.tel" class="tel">📞 {{ item.tel }}</p>
@@ -32,11 +33,23 @@
     <div v-else class="empty-state">
       <p>데이터가 없습니다.</p>
     </div>
+
+    <!-- 지도 모달 -->
+    <div v-if="selectedLocationItem" class="map-modal" @click="closeMap">
+      <div class="map-container" @click.stop>
+        <button class="close-btn" @click="closeMap">✕</button>
+        <h2>{{ selectedLocationItem.title }}</h2>
+        <div id="map" class="map"></div>
+        <p class="map-address">{{ selectedLocationItem.addr1 }}</p>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
 
 const categories = [
   { id: 'tourist', name: '관광지', file: '서울_관광지.json' },
@@ -51,14 +64,14 @@ const categories = [
 const selectedCategory = ref('tourist')
 const loading = ref(false)
 const dataMap = ref({})
+const selectedLocationItem = ref(null)
+let map = null
 
 const currentData = computed(() => {
   return (dataMap.value[selectedCategory.value] || []).slice(0, 10)
 })
 
-// 데이터 로드 함수
 const loadData = async (category) => {
-  // 이미 로드된 데이터가 있으면 재로드 안 함
   if (dataMap.value[category]) return
 
   loading.value = true
@@ -79,13 +92,59 @@ const loadData = async (category) => {
   }
 }
 
-// 카테고리 변경 핸들러
 const handleCategoryChange = (categoryId) => {
   selectedCategory.value = categoryId
   loadData(categoryId)
 }
 
-// 컴포넌트 마운트 시 첫 번째 카테고리 데이터 로드
+// 장소 선택 시 지도 표시
+const selectLocation = (item) => {
+  selectedLocationItem.value = item
+  
+  // 다음 틱에서 맵 초기화 (DOM이 렌더링된 후)
+  setTimeout(() => {
+    initMap(item)
+  }, 0)
+}
+
+// 지도 초기화
+const initMap = (item) => {
+  const lat = parseFloat(item.mapy)
+  const lng = parseFloat(item.mapx)
+
+  if (isNaN(lat) || isNaN(lng)) {
+    console.error('잘못된 좌표:', lat, lng)
+    return
+  }
+
+  // 기존 지도가 있으면 제거
+  if (map) {
+    map.remove()
+  }
+
+  // 새 지도 생성
+  map = L.map('map').setView([lat, lng], 15)
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/">OpenStreetMap</a>'
+  }).addTo(map)
+
+  // 마커 추가
+  L.marker([lat, lng])
+    .bindPopup(item.title)
+    .addTo(map)
+    .openPopup()
+}
+
+const closeMap = () => {
+  selectedLocationItem.value = null
+  if (map) {
+    map.remove()
+    map = null
+  }
+}
+
 onMounted(() => {
   loadData('tourist')
 })
@@ -169,11 +228,13 @@ h1 {
   border-radius: 8px;
   padding: 15px;
   margin-bottom: 15px;
-  transition: box-shadow 0.3s ease;
+  transition: all 0.3s ease;
+  cursor: pointer;
 }
 
 .data-item:hover {
   box-shadow: 0 4px 12px rgba(66, 185, 131, 0.1);
+  transform: translateY(-2px);
 }
 
 .title {
@@ -208,5 +269,63 @@ h1 {
   padding: 40px 20px;
   color: #95a5a6;
   font-size: 1.1rem;
+}
+
+/* 지도 모달 스타일 */
+.map-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.map-container {
+  background: white;
+  border-radius: 10px;
+  width: 90%;
+  max-width: 700px;
+  padding: 20px;
+  position: relative;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+}
+
+.close-btn {
+  position: absolute;
+  top: 15px;
+  right: 15px;
+  background: none;
+  border: none;
+  font-size: 28px;
+  cursor: pointer;
+  color: #95a5a6;
+  transition: color 0.3s;
+}
+
+.close-btn:hover {
+  color: #2c3e50;
+}
+
+.map-container h2 {
+  margin: 0 0 15px 0;
+  color: #2c3e50;
+}
+
+.map {
+  width: 100%;
+  height: 400px;
+  border-radius: 8px;
+  margin-bottom: 15px;
+}
+
+.map-address {
+  color: #7f8c8d;
+  margin: 0;
+  font-size: 0.95rem;
 }
 </style>
